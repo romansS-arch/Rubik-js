@@ -1,0 +1,809 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Rubik 3D PRO</title>
+
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080d18;color:white;font-family:Arial,sans-serif;overflow:hidden}
+header{height:58px;display:flex;align-items:center;justify-content:space-between;padding:0 15px;background:#111a2c;border-bottom:1px solid #27344b}
+.logo{font-size:19px;font-weight:900;color:#36d9ff}
+.logo span{color:white}
+.pro{background:#713cff;padding:6px 10px;border-radius:8px;font-size:11px}
+main{display:flex;flex-direction:column;height:calc(100dvh - 58px)}
+#stage{flex:1;min-height:180px;position:relative;touch-action:none}
+#canvas{width:100%;height:100%;display:block}
+.hud{position:absolute;top:12px;left:12px;display:flex;gap:8px;pointer-events:none}
+.stat{background:#111c30dd;padding:9px 12px;border-radius:10px;border:1px solid #33445d;font-size:12px}
+.stat b{display:block;font-size:18px;margin-top:4px}
+#hint{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);color:#aabbd2;background:#101a2bdc;border-radius:20px;padding:8px 13px;font-size:11px;white-space:nowrap;pointer-events:none}
+.panel{background:#111a2b;padding:12px 14px;border-top:1px solid #27344b;max-height:48%;overflow-y:auto}
+.actions{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:12px}
+button,select{background:#202e45;color:white;border:1px solid #344966;border-radius:9px;padding:12px 5px;font-size:12px;font-weight:bold}
+button:active{background:#3564a0;transform:scale(.97)}
+button:disabled{opacity:.4}
+.primary{background:#176bd1}
+.danger{background:#8b2636}
+.rewind{background:#6534a5}
+.openbtn{background:#087c72;border-color:#12bba8}
+.section-title{font-size:12px;color:#93a9c7;font-weight:bold;margin:12px 0 8px}
+.moves{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.moves button{padding:11px 2px;font-size:14px}
+.moves small{display:block;color:#a8c4e9;font-size:9px;margin-top:3px}
+.footer{display:flex;justify-content:space-between;font-size:10px;color:#8195b2;margin-top:10px}
+#status{color:#55d9ff;font-size:11px;margin:8px 0;min-height:14px}
+.settings{display:flex;align-items:center;gap:10px;margin:8px 0}
+.settings label{font-size:12px;color:#aabbd2;min-width:65px}
+.settings select{flex:1;padding:10px}
+@media(min-width:800px){
+ main{flex-direction:row}
+ #stage{height:100%}
+ .panel{width:360px;max-height:100%;border-top:0;border-left:1px solid #27344b}
+ .actions{grid-template-columns:repeat(2,1fr)}
+ .moves{grid-template-columns:repeat(3,1fr)}
+}
+</style>
+</head>
+
+<body>
+
+<header>
+ <div class="logo">RUBIK <span>3D</span></div>
+ <div class="pro">PRO EDITION v3.0</div>
+</header>
+
+<main>
+<div id="stage">
+ <canvas id="canvas"></canvas>
+ <div class="hud">
+  <div class="stat"><span data-i="time">WAKTU</span><b id="timer">00:00</b></div>
+  <div class="stat"><span data-i="moves">GERAKAN</span><b id="count">0</b></div>
+ </div>
+ <div id="hint" data-i="hint">Geser untuk melihat Rubik</div>
+</div>
+
+<div class="panel">
+
+ <div class="section-title" data-i="game">KONTROL PERMAINAN</div>
+
+ <div class="actions">
+  <button class="primary" onclick="scramble()" data-i="shuffle">🔀 SHUFFLE</button>
+  <button onclick="resetCube()" data-i="reset">↻ RESET</button>
+  <button class="rewind" onclick="rewindCube()" data-i="rewind">⏪ REWIND</button>
+  <button onclick="undo()" data-i="undo">↶ UNDO</button>
+  <button onclick="toggleTimer()" data-i="timerBtn">⏱ TIMER</button>
+  <button onclick="resetCamera()" data-i="camera">📷 CAMERA</button>
+ </div>
+
+ <div class="section-title" data-i="cubeOptions">CUBE OPTIONS</div>
+
+ <div class="actions">
+  <button class="openbtn" id="openButton" onclick="toggleOpen()" data-i="open">📦 OPEN CUBE</button>
+  <button onclick="setView()" data-i="view">🎯 VIEW</button>
+  <button onclick="changeSpeed()" data-i="speed">⚡ SPEED</button>
+ </div>
+
+ <div class="section-title" data-i="movesTitle">GERAKAN RUBIK</div>
+ <div class="moves" id="moves"></div>
+
+ <div class="section-title" data-i="settings">PENGATURAN</div>
+
+ <div class="settings">
+  <label data-i="language">Bahasa</label>
+  <select id="language" onchange="changeLanguage(this.value)">
+   <option value="id">🇮🇩 Indonesia</option>
+   <option value="en">🇬🇧 English</option>
+  </select>
+ </div>
+
+ <div id="status">Siap bermain!</div>
+
+ <div class="footer">
+  <span>RUBIK 3D PRO</span>
+  <span>VERSION 3.0</span>
+ </div>
+</div>
+</main>
+
+<script type="importmap">
+{
+ "imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+ }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+// ========================
+// LANGUAGE SYSTEM
+// ========================
+
+const translations={
+ id:{
+  time:"WAKTU",moves:"GERAKAN",
+  hint:"Geser untuk melihat Rubik",
+  game:"KONTROL PERMAINAN",
+  shuffle:"🔀 ACAK",reset:"↻ RESET",
+  rewind:"⏪ PUTAR BALIK",undo:"↶ BATALKAN",
+  timerBtn:"⏱ TIMER",camera:"📷 KAMERA",
+  cubeOptions:"PENGATURAN CUBE",
+  open:"📦 BUKA CUBE",close:"📦 TUTUP CUBE",
+  view:"🎯 TAMPILAN",speed:"⚡ KECEPATAN",
+  movesTitle:"GERAKAN RUBIK",
+  settings:"PENGATURAN",language:"Bahasa",
+  ready:"Siap bermain!",
+  shuffling:"Mengacak Rubik...",
+  shuffled:"Rubik berhasil diacak!",
+  resetting:"Mengembalikan Rubik...",
+  resetDone:"Rubik berhasil di-reset!",
+  rewinding:"Memutar gerakan ke belakang...",
+  rewindDone:"Rubik kembali ke posisi awal!",
+  undoing:"Membatalkan gerakan...",
+  undoDone:"Gerakan dibatalkan!",
+  opening:"Membuka Rubik...",
+  opened:"Rubik berhasil dibuka!",
+  closing:"Menutup Rubik...",
+  closed:"Rubik berhasil ditutup!",
+  speedLabel:"Kecepatan: ",
+  unavailable:"Tutup Rubik terlebih dahulu!"
+ },
+ en:{
+  time:"TIME",moves:"MOVES",
+  hint:"Drag to view the Rubik",
+  game:"GAME CONTROLS",
+  shuffle:"🔀 SHUFFLE",reset:"↻ RESET",
+  rewind:"⏪ REWIND",undo:"↶ UNDO",
+  timerBtn:"⏱ TIMER",camera:"📷 CAMERA",
+  cubeOptions:"CUBE OPTIONS",
+  open:"📦 OPEN CUBE",close:"📦 CLOSE CUBE",
+  view:"🎯 VIEW",speed:"⚡ SPEED",
+  movesTitle:"RUBIK MOVES",
+  settings:"SETTINGS",language:"Language",
+  ready:"Ready to play!",
+  shuffling:"Shuffling Rubik...",
+  shuffled:"Rubik shuffled successfully!",
+  resetting:"Resetting Rubik...",
+  resetDone:"Rubik reset successfully!",
+  rewinding:"Rewinding movements...",
+  rewindDone:"Rubik returned to original state!",
+  undoing:"Undoing movement...",
+  undoDone:"Movement undone!",
+  opening:"Opening Rubik...",
+  opened:"Rubik opened successfully!",
+  closing:"Closing Rubik...",
+  closed:"Rubik closed successfully!",
+  speedLabel:"Speed: ",
+  unavailable:"Close the Rubik first!"
+ }
+};
+
+let lang="id";
+
+function t(key){
+ return translations[lang][key]||key;
+}
+
+function status(key){
+ document.getElementById('status').textContent=t(key);
+}
+
+function changeLanguage(value){
+ lang=value;
+
+ document.documentElement.lang=value;
+
+ document.querySelectorAll('[data-i]').forEach(el=>{
+  const key=el.dataset.i;
+  el.textContent=t(key);
+ });
+
+ document.getElementById('openButton').textContent=
+  isOpen?t('close'):t('open');
+
+ status('ready');
+}
+
+window.changeLanguage=changeLanguage;
+
+// ========================
+// THREE JS SCENE
+// ========================
+
+const canvas=document.getElementById('canvas');
+const stage=document.getElementById('stage');
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x080d18);
+
+const camera=new THREE.PerspectiveCamera(40,1,.1,100);
+camera.position.set(5,5,7);
+camera.lookAt(0,0,0);
+
+const renderer=new THREE.WebGLRenderer({
+ canvas,antialias:true
+});
+
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x35415d,2));
+
+const light=new THREE.DirectionalLight(0xffffff,2.5);
+light.position.set(5,8,6);
+scene.add(light);
+
+scene.add(new THREE.AmbientLight(0xffffff,.35));
+
+const cubeGroup=new THREE.Group();
+scene.add(cubeGroup);
+
+// ========================
+// CUBE CONFIG
+// ========================
+
+const SIZE=1;
+const GAP=.055;
+const STEP=SIZE+GAP;
+
+const cubes=[];
+
+const colors={
+ right:0xe63232,
+ left:0xff8c18,
+ top:0xffffff,
+ bottom:0xffd500,
+ front:0x20cf69,
+ back:0x2475ff,
+ hidden:0x151a26
+};
+
+function makeCube(x,y,z){
+
+ const mats=[
+  new THREE.MeshStandardMaterial({color:x===1?colors.right:colors.hidden,roughness:.27}),
+  new THREE.MeshStandardMaterial({color:x===-1?colors.left:colors.hidden,roughness:.27}),
+  new THREE.MeshStandardMaterial({color:y===1?colors.top:colors.hidden,roughness:.27}),
+  new THREE.MeshStandardMaterial({color:y===-1?colors.bottom:colors.hidden,roughness:.27}),
+  new THREE.MeshStandardMaterial({color:z===1?colors.front:colors.hidden,roughness:.27}),
+  new THREE.MeshStandardMaterial({color:z===-1?colors.back:colors.hidden,roughness:.27})
+ ];
+
+ const geometry=new THREE.BoxGeometry(SIZE,SIZE,SIZE);
+ const mesh=new THREE.Mesh(geometry,mats);
+
+ mesh.position.set(x*STEP,y*STEP,z*STEP);
+
+ const edges=new THREE.EdgesGeometry(geometry);
+
+ mesh.add(new THREE.LineSegments(
+  edges,
+  new THREE.LineBasicMaterial({color:0x05070c})
+ ));
+
+ cubeGroup.add(mesh);
+ cubes.push(mesh);
+}
+
+function createCube(){
+
+ cubes.forEach(c=>{
+  cubeGroup.remove(c);
+  c.geometry.dispose();
+  c.material.forEach(m=>m.dispose());
+ });
+
+ cubes.length=0;
+
+ for(let x=-1;x<=1;x++)
+ for(let y=-1;y<=1;y++)
+ for(let z=-1;z<=1;z++)
+ makeCube(x,y,z);
+}
+
+createCube();
+
+// ========================
+// GAME STATE
+// ========================
+
+let busy=false;
+let isOpen=false;
+let history=[];
+let moveCount=0;
+let speed=220;
+
+let timerRunning=false;
+let started=false;
+let startTime=0;
+let elapsed=0;
+
+function updateCount(){
+ document.getElementById('count').textContent=moveCount;
+}
+
+// ========================
+// TIMER
+// ========================
+
+function formatTime(ms){
+ let s=Math.floor(ms/1000);
+ let m=Math.floor(s/60);
+ s%=60;
+ return String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
+}
+
+function updateTimer(){
+ let value=elapsed;
+ if(timerRunning)value+=Date.now()-startTime;
+ document.getElementById('timer').textContent=formatTime(value);
+}
+
+function startTimer(){
+ if(!started){
+  started=true;
+  timerRunning=true;
+  startTime=Date.now();
+ }
+}
+
+function toggleTimer(){
+ if(timerRunning){
+  elapsed+=Date.now()-startTime;
+  timerRunning=false;
+ }else{
+  startTime=Date.now();
+  timerRunning=true;
+ }
+}
+
+function resetTimer(){
+ started=false;
+ timerRunning=false;
+ elapsed=0;
+ updateTimer();
+}
+
+setInterval(updateTimer,100);
+
+// ========================
+// OPEN / CLOSE CUBE
+// ========================
+
+async function toggleOpen(){
+
+ if(busy)return;
+
+ busy=true;
+
+ const opening=!isOpen;
+
+ status(opening?'opening':'closing');
+
+ document.getElementById('openButton').disabled=true;
+
+ const duration=550;
+ const start=performance.now();
+
+ const origins=cubes.map(c=>c.position.clone());
+
+ await new Promise(resolve=>{
+
+  function animate(now){
+
+   const p=Math.min((now-start)/duration,1);
+   const eased=1-Math.pow(1-p,3);
+
+   cubes.forEach((c,i)=>{
+
+    const original=origins[i];
+
+    // Spread each cube away from the center
+    const target=opening?original.clone().multiplyScalar(2.05):original;
+
+    c.position.lerpVectors(
+     opening?original:original.clone().multiplyScalar(2.05),
+     target,
+     eased
+    );
+
+   });
+
+   if(p<1){
+    requestAnimationFrame(animate);
+   }else{
+    resolve();
+   }
+  }
+
+  requestAnimationFrame(animate);
+ });
+
+ isOpen=opening;
+
+ document.getElementById('openButton').textContent=
+  isOpen?t('close'):t('open');
+
+ document.getElementById('openButton').disabled=false;
+
+ busy=false;
+
+ status(isOpen?'opened':'closed');
+}
+
+window.toggleOpen=toggleOpen;
+
+// ========================
+// RUBIK MOVEMENTS
+// ========================
+
+const moves=[
+ ['R',1,0,0,-1],["R'",1,0,0,1],
+ ['L',-1,0,0,1],["L'",-1,0,0,-1],
+ ['U',0,1,0,1],["U'",0,1,0,-1],
+ ['D',0,-1,0,-1],["D'",0,-1,0,1],
+ ['F',0,0,1,-1],["F'",0,0,1,1],
+ ['B',0,0,-1,1],["B'",0,0,-1,-1]
+];
+
+const moveButtons=document.getElementById('moves');
+
+moves.forEach(m=>{
+ const b=document.createElement('button');
+ b.innerHTML=m[0]+'<small>TURN</small>';
+ b.onclick=()=>turn(m[1],m[2],m[3],m[4],true);
+ moveButtons.appendChild(b);
+});
+
+// ========================
+// TURN FUNCTION
+// ========================
+
+function turn(ax,ay,az,dir,record=true){
+
+ if(busy||isOpen)return Promise.resolve();
+
+ busy=true;
+ startTimer();
+
+ const axis=new THREE.Vector3(ax,ay,az);
+ const pivot=new THREE.Group();
+
+ scene.add(pivot);
+
+ const selected=cubes.filter(c=>{
+  const dot=c.position.x*ax+c.position.y*ay+c.position.z*az;
+  return Math.abs(dot-STEP)<.12;
+ });
+
+ selected.forEach(c=>pivot.attach(c));
+
+ let angle=0;
+ const target=dir*Math.PI/2;
+ const start=performance.now();
+
+ return new Promise(resolve=>{
+
+  function animate(now){
+
+   const p=Math.min((now-start)/speed,1);
+   const eased=1-Math.pow(1-p,3);
+   const next=target*eased;
+
+   pivot.rotateOnAxis(axis,next-angle);
+   angle=next;
+
+   if(p<1){
+    requestAnimationFrame(animate);
+    return;
+   }
+
+   pivot.updateMatrixWorld(true);
+
+   selected.forEach(c=>{
+
+    scene.attach(c);
+
+    c.position.x=Math.round(c.position.x/STEP)*STEP;
+    c.position.y=Math.round(c.position.y/STEP)*STEP;
+    c.position.z=Math.round(c.position.z/STEP)*STEP;
+
+    const e=new THREE.Euler().setFromQuaternion(c.quaternion,'XYZ');
+
+    const snap=a=>Math.round(a/(Math.PI/2))*(Math.PI/2);
+
+    c.quaternion.setFromEuler(
+     new THREE.Euler(
+      snap(e.x),snap(e.y),snap(e.z),'XYZ'
+     )
+    );
+
+   });
+
+   scene.remove(pivot);
+
+   if(record){
+    history.push([ax,ay,az,dir]);
+    moveCount++;
+    updateCount();
+   }
+
+   busy=false;
+   resolve();
+  }
+
+  requestAnimationFrame(animate);
+ });
+}
+
+// ========================
+// SHUFFLE
+// ========================
+
+async function scramble(){
+
+ if(busy||isOpen)return;
+
+ history=[];
+ moveCount=0;
+ updateCount();
+
+ status('shuffling');
+
+ for(let i=0;i<25;i++){
+
+  const m=moves[Math.floor(Math.random()*moves.length)];
+
+  await turn(m[1],m[2],m[3],m[4],true);
+
+  await new Promise(r=>setTimeout(r,45));
+ }
+
+ status('shuffled');
+}
+
+// ========================
+// RESET
+// ========================
+
+function resetCube(){
+
+ if(busy)return;
+
+ busy=true;
+ status('resetting');
+
+ createCube();
+
+ isOpen=false;
+ history=[];
+ moveCount=0;
+
+ updateCount();
+ resetTimer();
+
+ document.getElementById('openButton').textContent=t('open');
+ document.getElementById('openButton').disabled=false;
+
+ busy=false;
+
+ status('resetDone');
+}
+
+// ========================
+// UNDO
+// ========================
+
+async function undo(){
+
+ if(busy||isOpen||history.length===0)return;
+
+ status('undoing');
+
+ const last=history.pop();
+
+ await turn(last[0],last[1],last[2],-last[3],false);
+
+ moveCount=Math.max(0,moveCount-1);
+ updateCount();
+
+ status('undoDone');
+}
+
+// ========================
+// REWIND
+// ========================
+
+async function rewindCube(){
+
+ if(busy||isOpen||history.length===0)return;
+
+ const oldSpeed=speed;
+ speed=180;
+
+ const total=history.length;
+
+ while(history.length>0){
+
+  const last=history.pop();
+
+  await turn(last[0],last[1],last[2],-last[3],false);
+
+  moveCount=Math.max(0,moveCount-1);
+  updateCount();
+
+  document.getElementById('status').textContent=
+   (lang==='id'?'Memutar balik: ':'Rewinding: ')+
+   (total-history.length)+'/'+total;
+
+  await new Promise(r=>setTimeout(r,50));
+ }
+
+ speed=oldSpeed;
+ resetTimer();
+
+ status('rewindDone');
+}
+
+// ========================
+// SOLVE
+// ========================
+
+async function solveAnimation(){
+ await rewindCube();
+}
+
+// ========================
+// SPEED
+// ========================
+
+function changeSpeed(){
+
+ speed=speed===220?100:speed===100?450:220;
+
+ document.getElementById('status').textContent=
+  t('speedLabel')+speed+' ms';
+}
+
+// ========================
+// CAMERA
+// ========================
+
+let rotX=.65;
+let rotY=.65;
+
+function updateCamera(){
+
+ const radius=9;
+
+ camera.position.set(
+  radius*Math.sin(rotY)*Math.cos(rotX),
+  radius*Math.sin(rotX),
+  radius*Math.cos(rotY)*Math.cos(rotX)
+ );
+
+ camera.lookAt(0,0,0);
+}
+
+function setView(){
+ rotX=.65;
+ rotY=.65;
+ updateCamera();
+}
+
+function resetCamera(){
+ setView();
+}
+
+// ========================
+// TOUCH / MOUSE
+// ========================
+
+let dragging=false;
+let px=0,py=0;
+
+canvas.addEventListener('pointerdown',e=>{
+ dragging=true;
+ px=e.clientX;
+ py=e.clientY;
+ canvas.setPointerCapture(e.pointerId);
+});
+
+canvas.addEventListener('pointermove',e=>{
+
+ if(!dragging)return;
+
+ const dx=e.clientX-px;
+ const dy=e.clientY-py;
+
+ rotY-=dx*.008;
+ rotX=Math.max(-1.4,Math.min(1.4,rotX+dy*.008));
+
+ px=e.clientX;
+ py=e.clientY;
+
+ updateCamera();
+});
+
+canvas.addEventListener('pointerup',()=>dragging=false);
+canvas.addEventListener('pointercancel',()=>dragging=false);
+
+// ========================
+// KEYBOARD
+// ========================
+
+window.addEventListener('keydown',e=>{
+
+ if(e.repeat)return;
+
+ const map={
+  R:moves[0],r:moves[1],
+  L:moves[2],l:moves[3],
+  U:moves[4],u:moves[5],
+  D:moves[6],d:moves[7],
+  F:moves[8],f:moves[9],
+  B:moves[10],b:moves[11]
+ };
+
+ const m=map[e.key];
+
+ if(m)turn(m[1],m[2],m[3],m[4],true);
+
+ if(e.code==='Space'){
+  e.preventDefault();
+  scramble();
+ }
+});
+
+// ========================
+// RESIZE
+// ========================
+
+function resize(){
+
+ const w=stage.clientWidth;
+ const h=stage.clientHeight;
+
+ if(!w||!h)return;
+
+ camera.aspect=w/h;
+ camera.updateProjectionMatrix();
+
+ renderer.setSize(w,h,false);
+}
+
+new ResizeObserver(resize).observe(stage);
+resize();
+
+// ========================
+// RENDER
+// ========================
+
+function render(){
+ requestAnimationFrame(render);
+ renderer.render(scene,camera);
+}
+
+render();
+
+// ========================
+// GLOBAL FUNCTIONS
+// ========================
+
+window.scramble=scramble;
+window.resetCube=resetCube;
+window.undo=undo;
+window.rewindCube=rewindCube;
+window.solveAnimation=solveAnimation;
+window.changeSpeed=changeSpeed;
+window.setView=setView;
+window.resetCamera=resetCamera;
+window.toggleTimer=toggleTimer;
+
+</script>
+</body>
+</html>
